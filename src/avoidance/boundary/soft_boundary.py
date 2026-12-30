@@ -94,25 +94,50 @@ class SoftBoundaryPathShaper:
         cw = math.cos(pyaw)
         sw = math.sin(pyaw)
 
-        kept: List[Point2] = []
-        previous: Optional[Point2] = None
-        angle = float(scan.angle_min)
-        max_range = min(float(scan.range_max), max(0.10, self.cfg.max_range))
+        ranges = scan.ranges
+        n = len(ranges)
+        trig_key = (n, float(scan.angle_min), float(scan.angle_increment))
+        if getattr(self, "_scan_trig_key", None) != trig_key:
+            a0 = trig_key[1]
+            da = trig_key[2]
+            cos_fn = math.cos
+            sin_fn = math.sin
+            self._scan_cos = [cos_fn(a0 + i * da) for i in range(n)]
+            self._scan_sin = [sin_fn(a0 + i * da) for i in range(n)]
+            self._scan_trig_key = trig_key
+        cos_tbl = self._scan_cos
+        sin_tbl = self._scan_sin
 
-        for raw_range in scan.ranges:
-            value = float(raw_range)
-            if math.isfinite(value) and 0.04 <= value <= max_range:
-                lx = value * math.cos(angle)
-                ly = value * math.sin(angle)
-                bx = self.cfg.lidar_x + cy * lx - sy * ly
-                by = self.cfg.lidar_y + sy * lx + cy * ly
+        kept: List[Point2] = []
+        prev_x = 0.0
+        prev_y = 0.0
+        has_prev = False
+        max_range = min(float(scan.range_max), max(0.10, self.cfg.max_range))
+        spacing_sq = self.cfg.point_spacing * self.cfg.point_spacing
+        lx0 = self.cfg.lidar_x
+        ly0 = self.cfg.lidar_y
+
+        for i in range(n):
+            value = ranges[i]
+            if 0.04 <= value <= max_range:  # skips inf/NaN without trig calls
+                lx = value * cos_tbl[i]
+                ly = value * sin_tbl[i]
+                bx = lx0 + cy * lx - sy * ly
+                by = ly0 + sy * lx + cy * ly
                 wx = px + cw * bx - sw * by
                 wy = py + sw * bx + cw * by
-                point = (wx, wy)
-                if previous is None or math.hypot(wx - previous[0], wy - previous[1]) >= self.cfg.point_spacing:
-                    kept.append(point)
-                    previous = point
-            angle += float(scan.angle_increment)
+                if not has_prev:
+                    kept.append((wx, wy))
+                    prev_x = wx
+                    prev_y = wy
+                    has_prev = True
+                else:
+                    dx = wx - prev_x
+                    dy = wy - prev_y
+                    if dx * dx + dy * dy >= spacing_sq:
+                        kept.append((wx, wy))
+                        prev_x = wx
+                        prev_y = wy
 
         self.points = kept
         self.last_scan_s = now_s

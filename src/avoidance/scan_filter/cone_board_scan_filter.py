@@ -4,8 +4,7 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
-from typing import Iterable
+from typing import Iterable, Sequence, Tuple
 
 import rclpy
 from rclpy.node import Node
@@ -13,28 +12,30 @@ from rclpy.qos import QoSProfile, ReliabilityPolicy
 from sensor_msgs.msg import LaserScan
 from std_msgs.msg import String
 
-
-@dataclass(frozen=True)
-class ScanPoint:
-    index: int
-    angle: float
-    range_m: float
-    x: float
-    y: float
+# Compact tuple representation: (scan_index, x, y) avoids 4500 dataclass allocs/scan.
+ScanPoint = Tuple[int, float, float]
 
 
 def point_distance(a: ScanPoint, b: ScanPoint) -> float:
-    return math.hypot(a.x - b.x, a.y - b.y)
+    return math.hypot(a[1] - b[1], a[2] - b[2])
 
 
 def cluster_span(points: Iterable[ScanPoint]) -> float:
-    items = list(points)
-    if not items:
+    it = iter(points)
+    first = next(it, None)
+    if first is None:
         return 0.0
-    min_x = min(point.x for point in items)
-    max_x = max(point.x for point in items)
-    min_y = min(point.y for point in items)
-    max_y = max(point.y for point in items)
+    min_x = max_x = first[1]
+    min_y = max_y = first[2]
+    for _, x, y in it:
+        if x < min_x:
+            min_x = x
+        elif x > max_x:
+            max_x = x
+        if y < min_y:
+            min_y = y
+        elif y > max_y:
+            max_y = y
     return math.hypot(max_x - min_x, max_y - min_y)
 
 
@@ -68,6 +69,11 @@ class ConeBoardScanFilter(Node):
         self.log_period = 1.0 / max(0.1, float(self.get_parameter("publish_hz_log").value))
         self.last_log_s = -math.inf
 
+        # Cached trig lookup table keyed by (num_beams, angle_min, angle_increment).
+        self._trig_key: tuple[int, float, float] | None = None
+        self._cos_table: list[float] = []
+        self._sin_table: list[float] = []
+
         qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
         self.cone_pub = self.create_publisher(
             LaserScan, str(self.get_parameter("cone_scan_topic").value), qos
@@ -85,24 +91,35 @@ class ConeBoardScanFilter(Node):
             "V25 cone/board filter ready: 2-point far cones + dense-cone secondary split -> hard cones; continuous boards -> soft boundary"
         )
 
+    def _get_trig_tables(self, n: int, angle_min: float, angle_inc: float) -> tuple[list[float], list[float]]:
+        key = (n, angle_min, angle_inc)
+        if self._trig_key != key:
+            cos_fn = math.cos
+            sin_fn = math.sin
+            angles = [angle_min + i * angle_inc for i in range(n)]
+            self._cos_table = [cos_fn(a) for a in angles]
+            self._sin_table = [sin_fn(a) for a in angles]
+            self._trig_key = key
+        return self._cos_table, self._sin_table
+
     def now_s(self) -> float:
         return self.get_clock().now().nanoseconds / 1.0e9
 
     def scan_callback(self, message: LaserScan) -> None:
+        ranges = message.ranges
+        n = len(ranges)
+        cos_tbl, sin_tbl = self._get_trig_tables(
+            n, float(message.angle_min), float(message.angle_increment)
+        )
+        min_r = self.min_range
+        max_r = min(float(message.range_max), self.max_range)
+
         points: list[ScanPoint] = []
-        angle = float(message.angle_min)
-        for index, value in enumerate(message.ranges):
-            if math.isfinite(value) and self.min_range <= value <= min(message.range_max, self.max_range):
-                points.append(
-                    ScanPoint(
-                        index=index,
-                        angle=angle,
-                        range_m=float(value),
-                        x=float(value) * math.cos(angle),
-                        y=float(value) * math.sin(angle),
-                    )
-                )
-            angle += float(message.angle_increment)
+        append_pt = points.append
+        for index in range(n):
+            value = ranges[index]
+            if min_r <= value <= max_r:  # also rejects NaN and +inf in C
+                append_pt((index, value * cos_tbl[index], value * sin_tbl[index]))
 
         clusters = self.cluster_points(points)
         cone_indices: set[int] = set()
@@ -127,43 +144,55 @@ class ConeBoardScanFilter(Node):
                 split_cone_groups += 1
                 cone_count += len(cone_subclusters)
                 for sub in cone_subclusters:
-                    cone_indices.update(point.index for point in sub)
+                    cone_indices.update(point[0] for point in sub)
                 continue
 
             if self.is_cone_cluster(cluster, span):
                 cone_count += 1
-                cone_indices.update(point.index for point in cluster)
+                cone_indices.update(point[0] for point in cluster)
                 continue
 
             if self.is_board_cluster(cluster, span):
                 board_count += 1
-                soft_indices.update(point.index for point in cluster)
+                soft_indices.update(point[0] for point in cluster)
 
         self.cone_pub.publish(self.masked_scan(message, cone_indices))
         self.soft_pub.publish(self.masked_scan(message, soft_indices))
         self.publish_debug(cone_count, board_count, len(points), len(clusters), split_cone_groups)
 
-    def cluster_points(self, points: list[ScanPoint]) -> list[list[ScanPoint]]:
+    def cluster_points(self, points: Sequence[ScanPoint]) -> list[list[ScanPoint]]:
         return self.cluster_points_with_gap(points, self.cluster_gap_m)
 
     @staticmethod
-    def cluster_points_with_gap(points: list[ScanPoint], gap_m: float) -> list[list[ScanPoint]]:
+    def cluster_points_with_gap(points: Sequence[ScanPoint], gap_m: float) -> list[list[ScanPoint]]:
         clusters: list[list[ScanPoint]] = []
         active: list[ScanPoint] = []
-        previous: ScanPoint | None = None
+        gap_sq = gap_m * gap_m
+        prev_x = 0.0
+        prev_y = 0.0
+        has_prev = False
         for point in points:
-            if previous is None or point_distance(previous, point) <= gap_m:
+            _, x, y = point
+            if not has_prev:
                 active.append(point)
+                prev_x = x
+                prev_y = y
+                has_prev = True
             else:
-                if active:
+                dx = x - prev_x
+                dy = y - prev_y
+                if dx * dx + dy * dy <= gap_sq:
+                    active.append(point)
+                else:
                     clusters.append(active)
-                active = [point]
-            previous = point
+                    active = [point]
+                prev_x = x
+                prev_y = y
         if active:
             clusters.append(active)
         return clusters
 
-    def is_cone_cluster(self, cluster: list[ScanPoint], span: float) -> bool:
+    def is_cone_cluster(self, cluster: Sequence[ScanPoint], span: float) -> bool:
         # V25: no hard upper point-count gate. A close cone can legitimately produce
         # >32 returns; geometry/span is the safer discriminator. Point count remains a
         # minimum confidence gate only.
@@ -172,7 +201,7 @@ class ConeBoardScanFilter(Node):
             and self.cone_min_span_m <= span <= self.cone_max_span_m
         )
 
-    def is_board_cluster(self, cluster: list[ScanPoint], span: float) -> bool:
+    def is_board_cluster(self, cluster: Sequence[ScanPoint], span: float) -> bool:
         return len(cluster) > self.cone_max_points or span >= self.board_min_span_m
 
     @staticmethod
@@ -186,10 +215,11 @@ class ConeBoardScanFilter(Node):
         output.scan_time = source.scan_time
         output.range_min = source.range_min
         output.range_max = source.range_max
-        output.ranges = [
-            float(value) if index in keep_indices else math.inf
-            for index, value in enumerate(source.ranges)
-        ]
+        src_ranges = source.ranges
+        out_ranges = [math.inf] * len(src_ranges)
+        for index in keep_indices:
+            out_ranges[index] = float(src_ranges[index])
+        output.ranges = out_ranges
         output.intensities = list(source.intensities)
         return output
 

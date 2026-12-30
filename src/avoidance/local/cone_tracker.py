@@ -43,32 +43,59 @@ class ConeTrackerMixin:
         cw = math.cos(pyaw)
         sw = math.sin(pyaw)
 
+        ranges = scan.ranges
+        n = len(ranges)
+        trig_key = (n, float(scan.angle_min), float(scan.angle_increment))
+        if getattr(self, "_scan_trig_key", None) != trig_key:
+            a0 = trig_key[1]
+            da = trig_key[2]
+            cos_fn = math.cos
+            sin_fn = math.sin
+            self._scan_cos = [cos_fn(a0 + i * da) for i in range(n)]
+            self._scan_sin = [sin_fn(a0 + i * da) for i in range(n)]
+            self._scan_trig_key = trig_key
+        cos_tbl = self._scan_cos
+        sin_tbl = self._scan_sin
+
         raw_clusters: List[List[Tuple[float, float]]] = []
         current: List[Tuple[float, float]] = []
-        previous: Optional[Tuple[float, float]] = None
-        angle = float(scan.angle_min)
+        prev_x = 0.0
+        prev_y = 0.0
+        has_prev = False
         max_range = min(float(scan.range_max), self.cfg.horizon + 0.75)
+        gap_sq = self.cfg.cluster_gap * self.cfg.cluster_gap
+        lx0 = self.cfg.lidar_x
+        ly0 = self.cfg.lidar_y
 
-        for raw_range in scan.ranges:
-            if math.isfinite(raw_range) and 0.04 <= float(raw_range) <= max_range:
-                lx = float(raw_range) * math.cos(angle)
-                ly = float(raw_range) * math.sin(angle)
-                bx = self.cfg.lidar_x + cy * lx - sy * ly
-                by = self.cfg.lidar_y + sy * lx + cy * ly
+        for i in range(n):
+            raw_range = ranges[i]
+            if 0.04 <= raw_range <= max_range:  # skips inf/NaN without trig calls
+                lx = raw_range * cos_tbl[i]
+                ly = raw_range * sin_tbl[i]
+                bx = lx0 + cy * lx - sy * ly
+                by = ly0 + sy * lx + cy * ly
                 point = (bx, by)
-                if previous is None or math.hypot(bx - previous[0], by - previous[1]) <= self.cfg.cluster_gap:
+                if not has_prev:
                     current.append(point)
+                    prev_x = bx
+                    prev_y = by
+                    has_prev = True
                 else:
-                    if current:
-                        raw_clusters.append(current)
-                    current = [point]
-                previous = point
-            else:
+                    dx = bx - prev_x
+                    dy = by - prev_y
+                    if dx * dx + dy * dy <= gap_sq:
+                        current.append(point)
+                    else:
+                        if current:
+                            raw_clusters.append(current)
+                        current = [point]
+                    prev_x = bx
+                    prev_y = by
+            elif has_prev:
                 if current:
                     raw_clusters.append(current)
                     current = []
-                previous = None
-            angle += float(scan.angle_increment)
+                has_prev = False
         if current:
             raw_clusters.append(current)
 
