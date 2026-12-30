@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>OriginCar 赛道运行与避障监控台</title>
+<style>
+  :root {
+    --bg: #0c1118;
+    --panel: #131b26;
+    --panel-2: #182230;
+    --border: #253347;
+    --text: #e6eef8;
+    --muted: #8ea2bd;
+    --accent: #38bdf8;
+    --ok: #22c55e;
+    --warn: #f59e0b;
+    --danger: #ef4444;
+    --cone: #ff6b2b;
+    --board: #64748b;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; font-size: 13px; overflow: hidden; }
+  .app { display: grid; grid-template-columns: 1fr 330px; grid-template-rows: 48px 1fr; height: 100vh; }
+  header {
+    grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between;
+    padding: 0 14px; background: var(--panel); border-bottom: 1px solid var(--border); gap: 12px;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 14px; letter-spacing: 0.2px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); box-shadow: 0 0 0 3px rgba(142,162,189,0.18); }
+  .dot.live { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+  .dot.demo { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+  .dot.err { background: var(--danger); box-shadow: 0 0 8px var(--danger); }
+  .badge { font-size: 11px; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); background: var(--panel-2); }
+  .badge.ok { color: #86efac; border-color: rgba(34,197,94,0.45); background: rgba(34,197,94,0.12); }
+  .badge.demo { color: #7dd3fc; border-color: rgba(56,189,248,0.45); background: rgba(56,189,248,0.12); }
+  .badge.warn { color: #fcd34d; border-color: rgba(245,158,11,0.45); background: rgba(245,158,11,0.12); }
+  .badge.danger { color: #fca5a5; border-color: rgba(239,68,68,0.5); background: rgba(239,68,68,0.15); }
+  .header-actions { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
+  button, .file-btn {
+    background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+    padding: 5px 10px; border-radius: 6px; font-size: 12px; cursor: pointer; transition: 0.15s;
+    display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
+  }
+  button:hover, .file-btn:hover { border-color: var(--accent); color: #fff; }
+  button.primary { background: rgba(56,189,248,0.16); border-color: rgba(56,189,248,0.5); color: #bae6fd; }
+  button.danger:hover { border-color: var(--danger); color: #fecaca; }
+
+  .canvas-wrap { position: relative; background: radial-gradient(circle at 30% 25%, #111926 0%, #0b1017 70%); overflow: hidden; }
+  canvas#map { width: 100%; height: 100%; display: block; cursor: grab; }
+  canvas#map:active { cursor: grabbing; }
+  .hud-top { position: absolute; left: 12px; top: 12px; display: flex; gap: 6px; flex-wrap: wrap; pointer-events: none; }
+  .pill { background: rgba(19,27,38,0.86); backdrop-filter: blur(6px); border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; font-size: 11px; color: var(--muted); }
+  .pill b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .hud-legend {
+    position: absolute; left: 12px; bottom: 12px; background: rgba(19,27,38,0.86);
+    border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; display: flex; gap: 12px; align-items: center; font-size: 11px; color: var(--muted); pointer-events: none;
+  }
+  .lg-item { display: inline-flex; align-items: center; gap: 5px; }
+  .sw { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+  .sw-line { width: 16px; height: 3px; border-radius: 2px; display: inline-block; }
+  .speed-bar { width: 68px; height: 6px; border-radius: 3px; background: linear-gradient(90deg, #38bdf8 0%, #22c55e 50%, #f59e0b 80%, #ef4444 100%); display: inline-block; }
+  .replay-bar {
+    position: absolute; right: 12px; bottom: 12px; left: auto; max-width: 460px;
+    background: rgba(19,27,38,0.94); border: 1px solid var(--accent); border-radius: 8px;
+    padding: 8px 12px; display: none; align-items: center; gap: 8px;
+  }
+  .replay-bar.show { display: flex; }
+  .replay-bar input[type=range] { width: 180px; accent-color: var(--accent); }
+
+  aside {
+    background: var(--panel); border-left: 1px solid var(--border);
+    overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px;
+  }
+  .card { background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 10px; }
+  .card h3 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.7px; color: var(--muted); margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
+  .kpi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+  .kpi { background: rgba(12,17,24,0.65); border: 1px solid rgba(37,51,71,0.7); border-radius: 6px; padding: 6px 8px; }
+  .kpi .lbl { font-size: 10px; color: var(--muted); }
+  .kpi .val { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 2px; color: #f8fafc; }
+  .kpi .val small { font-size: 11px; color: var(--muted); font-weight: 400; margin-left: 2px; }
+  .status-line { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; color: #cbd5e1; word-break: break-all; line-height: 1.45; margin-top: 4px; background: rgba(12,17,24,0.55); padding: 6px; border-radius: 5px; }
+  .toggles { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 8px; }
+  .toggles label { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #cbd5e1; cursor: pointer; user-select: none; }
+  .toggles input { accent-color: var(--accent); cursor: pointer; }
+  .filter-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; font-size: 11px; color: var(--muted); }
+  .filter-row select { background: rgba(12,17,24,0.85); color: var(--text); border: 1px solid var(--border); border-radius: 5px; padding: 3px 6px; font-size: 11px; }
+  .avoid-chips { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 6px; }
+  canvas#spark { width: 100%; height: 68px; display: block; background: rgba(12,17,24,0.55); border-radius: 5px; }
+  .event-list { max-height: 130px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; font-size: 11px; }
+  .ev { display: flex; justify-content: space-between; gap: 6px; padding: 4px 6px; border-radius: 4px; background: rgba(12,17,24,0.55); }
+  .ev.emergency { border-left: 3px solid var(--warn); }
+  .ev.critical { border-left: 3px solid var(--danger); }
+  .ev.avoid { border-left: 3px solid var(--accent); }
+  .ev.clear { border-left: 3px solid var(--ok); }
+  .ev span.t { color: var(--muted); font-variant-numeric: tabular-nums; flex-shrink: 0; }
+  .health { display: flex; gap: 5px; flex-wrap: wrap; }
+
+  @media (max-width: 900px) {
+    .app { grid-template-columns: 1fr; grid-template-rows: 48px 56vh 1fr; }
+    aside { border-left: none; border-top: 1px solid var(--border); }
+    .hud-legend { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">
+      <span id="connDot" class="dot"></span>
+      <span>OriginCar 赛道监控台</span>
+      <span id="modeBadge" class="badge">连接中</span>
+      <span id="avoidBadge" class="badge">避障: 待机</span>
+    </div>
+    <div class="header-actions">
+      <button id="btnAlign" title="把当前里程计姿态对齐到起点 (0.50, 0.20, 0°)">对齐起点</button>
+      <button id="btnPause">暂停</button>
+      <button id="btnFit">复位视图</button>
+      <button id="btnClear" class="danger">清空轨迹</button>
+      <button id="btnExport" class="primary">导出 JSON</button>
+      <label class="file-btn">回放 JSON<input id="fileImport" type="file" accept=".json" hidden /></label>
+    </div>
+  </header>
+
+  <div class="canvas-wrap">
+    <canvas id="map"></canvas>
+    <div class="hud-top">
+      <div class="pill">里程 <b id="hudDist">0.00</b> m</div>
+      <div class="pill">轨迹点 <b id="hudPts">0</b></div>
+      <div class="pill">累计锥桶点 <b id="hudCones">0</b></div>
+      <div class="pill">时间 <b id="hudTime">0.0</b> s</div>
+      <div class="pill">滚轮缩放 / 拖拽平移</div>
+    </div>
+    <div class="hud-legend">
+      <span class="lg-item"><span class="sw-line" style="background:rgba(56,189,248,0.45)"></span>CCW 路线</span>
+      <span class="lg-item"><span class="sw-line" style="background:rgba(167,139,250,0.4)"></span>CW 路线</span>
+      <span class="lg-item"><span class="speed-bar"></span>轨迹(0→1 m/s)</span>
+      <span class="lg-item"><span class="sw" style="background:#ff6b2b"></span>当前锥桶</span>
+      <span class="lg-item"><span class="sw" style="background:rgba(255,107,43,0.42)"></span>历史锥桶</span>
+      <span class="lg-item"><span class="sw" style="background:#64748b"></span>围挡</span>
+    </div>
+    <div id="replayBar" class="replay-bar">
+      <button id="btnReplayToggle">播放</button>
+      <input id="replaySlider" type="range" min="0" max="0" value="0" />
+      <span id="replayLabel" style="font-variant-numeric:tabular-nums;font-size:11px;color:#cbd5e1">0/0</span>
+      <button id="btnExitReplay">退出回放</button>
+    </div>
+  </div>
+
+  <aside>
+    <div class="card">
+      <h3>实时遥测 <span class="health" id="healthBadges"></span></h3>
+      <div class="kpi-grid">
+        <div class="kpi"><div class="lbl">实际速度 vx</div><div class="val"><span id="kVx">0.00</span><small>m/s</small></div></div>
+        <div class="kpi"><div class="lbl">指令速度 cmd</div><div class="val"><span id="kCmdV">0.00</span><small>m/s</small></div></div>
+        <div class="kpi"><div class="lbl">坐标 (x, y)</div><div class="val" style="font-size:14px"><span id="kXY">0.00, 0.00</span></div></div>
+        <div class="kpi"><div class="lbl">航向 / 估算转角</div><div class="val" style="font-size:14px"><span id="kYaw">0.0°</span> <small id="kSteer">/ 0.0°</small></div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>速度曲线 (最近 ~20s) <span style="font-size:10px;color:#38bdf8">■实际 <span style="color:#f59e0b">■指令</span></span></h3>
+      <canvas id="spark"></canvas>
+    </div>
+
+    <div class="card">
+      <h3>避障与分类状态</h3>
+      <div class="kpi-grid" style="grid-template-columns:1fr 1fr 1fr">
+        <div class="kpi"><div class="lbl">锥桶簇</div><div class="val" style="font-size:15px" id="fCones">0</div></div>
+        <div class="kpi"><div class="lbl">围挡簇</div><div class="val" style="font-size:15px" id="fBoards">0</div></div>
+        <div class="kpi"><div class="lbl">线性度拦截</div><div class="val" style="font-size:15px;color:#7dd3fc" id="fLin">0</div></div>
+      </div>
+      <div id="avoidChips" class="avoid-chips"></div>
+      <div id="avoidText" class="status-line">等待 /inertial_rpp_mppi/avoidance_status ...</div>
+    </div>
+
+    <div class="card">
+      <h3>图层开关</h3>
+      <div class="toggles">
+        <label><input type="checkbox" id="tgCCW" checked />逆时针路线(CCW)</label>
+        <label><input type="checkbox" id="tgCW" />顺时针路线(CW)</label>
+        <label><input type="checkbox" id="tgTrail" checked />行驶轨迹</label>
+        <label><input type="checkbox" id="tgSpeedColor" checked />速度着色轨迹</label>
+        <label><input type="checkbox" id="tgLiveCones" checked />当前帧锥桶</label>
+        <label><input type="checkbox" id="tgConeMap" checked />累计历史锥桶</label>
+        <label><input type="checkbox" id="tgBoards" checked />软边界/围挡</label>
+        <label><input type="checkbox" id="tgEvents" checked />避障事件标记</label>
+        <label><input type="checkbox" id="tgFollow" />视角跟随车体</label>
+        <label><input type="checkbox" id="tgGrid" checked />坐标网格</label>
+        <label><input type="checkbox" id="tgMinHits" />锥桶命中≥2</label>
+      </div>
+      <div class="filter-row">
+        <span>历史锥桶时间窗口</span>
+        <select id="selConeWindow">
+          <option value="0">全部历史</option>
+          <option value="8" selected>最近 8s</option>
+          <option value="3">最近 3s</option>
+          <option value="1">最近 1s</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>避障事件日志</h3>
+      <div id="eventList" class="event-list"><div style="color:#64748b;padding:4px">暂无避障事件</div></div>
+    </div>
+  </aside>
+</div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const canvas = $("map"), ctx = canvas.getContext("2d");
+  const spark = $("spark"), sctx = spark.getContext("2d");
+
+  // App state
+  let routes = null;
+  let paused = false;
+  let trail = [];           // [x, y, speed, t]
+  let coneMap = [];         // [x, y, hits]
+  let boundaryMap = [];     // [x, y]
+  let liveCones = [];       // [x, y]
+  let liveBoundaries = [];  // [x, y]
+  let events = [];
+  let speedHistory = [];
+  let pose = { x: 0.5, y: 0.2, yaw: 0, yaw_deg: 0 };
+  let lastResetVer = -1;
+  let lastData = null;
+
+  // Replay state
+  let replayMode = false;
+  let replayData = null;
+  let replayIdx = 0;
+  let replayPlaying = false;
+  let replayTimer = null;
+  let curTime = 0;
+
+  // Camera view (world meters -> screen px)
+  let view = { cx: 2.5, cy: 2.35, scale: 120 };
+  let dragging = false, dragStart = { x: 0, y: 0, cx: 0, cy: 0 };
+
+  function resize() {
+    const dpr = window.devicePixelRatio || 1;
+    const rect = canvas.getBoundingClientRect();
+    canvas.width = Math.max(1, Math.round(rect.width * dpr));
+    canvas.height = Math.max(1, Math.round(rect.height * dpr));
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const sr = spark.getBoundingClientRect();
+    spark.width = Math.max(1, Math.round(sr.width * dpr));
+    spark.height = Math.max(1, Math.round(sr.height * dpr));
+    sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    render();
+  }
+  window.addEventListener("resize", resize);
+
+  function fitView() {
+    const rect = canvas.getBoundingClientRect();
+    const w = rect.width || 800, h = rect.height || 600;
+    const spanX = 5.4, spanY = 5.2;
+    view.scale = Math.min(w / spanX, h / spanY) * 0.92;
+    view.cx = 2.45;
+    view.cy = 2.3;
+    render();
+  }
+
+  function w2s(wx, wy) {
+    const rect = canvas.getBoundingClientRect();
+    return [
+      rect.width * 0.5 + (wx - view.cx) * view.scale,
+      rect.height * 0.5 - (wy - view.cy) * view.scale,
+    ];
+  }
+
+  function speedColor(v) {
+    const t = Math.max(0, Math.min(1, v / 1.0));
+    if (t < 0.4) return lerpColor([56, 189, 248], [34, 197, 94], t / 0.4);
+    if (t < 0.78) return lerpColor([34, 197, 94], [245, 158, 11], (t - 0.4) / 0.38);
+    return lerpColor([245, 158, 11], [239, 68, 68], (t - 0.78) / 0.22);
+  }
+  function lerpColor(a, b, t) {
+    return `rgb(${Math.round(a[0]+(b[0]-a[0])*t)},${Math.round(a[1]+(b[1]-a[1])*t)},${Math.round(a[2]+(b[2]-a[2])*t)})`;
+  }
+
+  // Pan & zoom
+  canvas.addEventListener("mousedown", e => {
+    dragging = true;
+    dragStart = { x: e.clientX, y: e.clientY, cx: view.cx, cy: view.cy };
+  });
+  window.addEventListener("mousemove", e => {
+    if (!dragging) return;
+    view.cx = dragStart.cx - (e.clientX - dragStart.x) / view.scale;
+    view.cy = dragStart.cy + (e.clientY - dragStart.y) / view.scale;
+    $("tgFollow").checked = false;
+    render();
+  });
+  window.addEventListener("mouseup", () => { dragging = false; });
+  canvas.addEventListener("wheel", e => {
+    e.preventDefault();
+    const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
+    view.scale = Math.max(25, Math.min(600, view.scale * factor));
+    render();
+  }, { passive: false });
+
+  function drawGrid(w, h) {
+    const step = view.scale < 60 ? 1.0 : 0.5;
+    const minX = view.cx - w / (2 * view.scale);
+    const maxX = view.cx + w / (2 * view.scale);
+    const minY = view.cy - h / (2 * view.scale);
+    const maxY = view.cy + h / (2 * view.scale);
+
+    ctx.lineWidth = 1;
+    for (let x = Math.floor(minX / step) * step; x <= maxX; x += step) {
+      const [sx] = w2s(x, 0);
+      const major = Math.abs(Math.round(x) - x) < 1e-6;
+      ctx.strokeStyle = major ? "rgba(148,163,184,0.16)" : "rgba(148,163,184,0.06)";
+      ctx.beginPath(); ctx.moveTo(sx, 0); ctx.lineTo(sx, h); ctx.stroke();
+      if (major) {
+        ctx.fillStyle = "rgba(148,163,184,0.45)";
+        ctx.font = "10px ui-monospace, monospace";
+        ctx.fillText(x.toFixed(0), sx + 3, h - 6);
+      }
+    }
+    for (let y = Math.floor(minY / step) * step; y <= maxY; y += step) {
+      const [, sy] = w2s(0, y);
+      const major = Math.abs(Math.round(y) - y) < 1e-6;
+      ctx.strokeStyle = major ? "rgba(148,163,184,0.16)" : "rgba(148,163,184,0.06)";
+      ctx.beginPath(); ctx.moveTo(0, sy); ctx.lineTo(w, sy); ctx.stroke();
+      if (major) {
+        ctx.fillStyle = "rgba(148,163,184,0.45)";
+        ctx.font = "10px ui-monospace, monospace";
+        ctx.fillText(y.toFixed(0), 6, sy - 3);
+      }
+    }
+  }
+
+  function drawRoute(pts, color, dashed = true) {
+    if (!pts || pts.length < 2) return;
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    if (dashed) ctx.setLineDash([7, 6]);
+    ctx.beginPath();
+    pts.forEach((p, i) => {
+      const [sx, sy] = w2s(p.x, p.y);
+      if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+    });
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    pts.forEach(p => {
+      const [sx, sy] = w2s(p.x, p.y);
+      ctx.fillStyle = p.tag ? "#f8fafc" : color;
+      ctx.beginPath(); ctx.arc(sx, sy, p.tag ? 4.5 : 3, 0, Math.PI * 2); ctx.fill();
+      ctx.font = p.tag ? "600 11px ui-monospace, monospace" : "10px ui-monospace, monospace";
+      ctx.fillStyle = p.tag ? "#e2e8f0" : "rgba(203,213,225,0.7)";
+      const label = p.tag ? `${p.name.toUpperCase()} (${p.tag})` : p.name;
+      ctx.fillText(label, sx + 6, sy - 6);
+    });
+    ctx.restore();
+  }
+
+  function drawRobot(p) {
+    const [sx, sy] = w2s(p.x, p.y);
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.rotate(-p.yaw);
+    const front = 0.21 * view.scale, rear = 0.16 * view.scale, halfW = 0.11 * view.scale;
+
+    // Soft glow
+    ctx.fillStyle = "rgba(56,189,248,0.16)";
+    ctx.beginPath(); ctx.arc(0, 0, Math.max(14, front * 1.15), 0, Math.PI * 2); ctx.fill();
+
+    // Footprint body (matches nav2_params.yaml: [[-0.16,-0.11]..[0.21,0.11]])
+    ctx.fillStyle = "rgba(14,165,233,0.32)";
+    ctx.strokeStyle = "#38bdf8";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(-rear, -halfW, front + rear, halfW * 2, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    // Heading arrow
+    ctx.strokeStyle = "#f8fafc";
+    ctx.fillStyle = "#f8fafc";
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(front + 7, 0); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(front + 10, 0); ctx.lineTo(front + 2, -4); ctx.lineTo(front + 2, 4); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+
+  function render() {
+    const rect = canvas.getBoundingClientRect();
+    const w = rect.width, h = rect.height;
+    ctx.clearRect(0, 0, w, h);
+
+    if ($("tgGrid").checked) drawGrid(w, h);
+    if (routes) {
+      if ($("tgCW").checked) drawRoute(routes.cw, "rgba(167,139,250,0.42)", true);
+      if ($("tgCCW").checked) drawRoute(routes.ccw, "rgba(56,189,248,0.45)", true);
+    }
+
+    // Soft boundary points
+    if ($("tgBoards").checked) {
+      ctx.fillStyle = "rgba(100,116,139,0.42)";
+      for (const [bx, by] of boundaryMap) {
+        const [sx, sy] = w2s(bx, by);
+        ctx.fillRect(sx - 1.5, sy - 1.5, 3, 3);
+      }
+      ctx.fillStyle = "rgba(148,163,184,0.85)";
+      for (const [bx, by] of liveBoundaries) {
+        const [sx, sy] = w2s(bx, by);
+        ctx.fillRect(sx - 2, sy - 2, 4, 4);
+      }
+    }
+
+    // Persistent accumulated cone map (with sliding-window & min-hits filter!)
+    if ($("tgConeMap").checked) {
+      const winSec = Number($("selConeWindow").value || 0);
+      const minHits = $("tgMinHits").checked ? 2 : 1;
+      for (const cell of coneMap) {
+        const cx = cell[0], cy = cell[1], hits = cell[2] || 1, lastT = cell[3];
+        if (hits < minHits) continue;
+        if (winSec > 0 && typeof lastT === "number" && (curTime - lastT) > winSec) continue;
+        const [sx, sy] = w2s(cx, cy);
+        const r = Math.max(3, Math.min(8, 2.8 + Math.log2(1 + hits)));
+        const fade = (winSec > 0 && typeof lastT === "number")
+          ? Math.max(0.14, 0.48 * (1 - (curTime - lastT) / winSec))
+          : 0.34;
+        ctx.fillStyle = `rgba(255,107,43,${fade.toFixed(2)})`;
+        ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = `rgba(255,150,90,${(fade + 0.15).toFixed(2)})`;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+    }
+
+    // Live frame cone points
+    if ($("tgLiveCones").checked) {
+      for (const [cx, cy] of liveCones) {
+        const [sx, sy] = w2s(cx, cy);
+        ctx.fillStyle = "#ff6b2b";
+        ctx.beginPath(); ctx.arc(sx, sy, 4.5, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "#fff1e6";
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      }
+    }
+
+    // Persistent trail
+    const activeTrail = replayMode ? trail.slice(0, replayIdx + 1) : trail;
+    if ($("tgTrail").checked && activeTrail.length >= 2) {
+      const useSpeed = $("tgSpeedColor").checked;
+      ctx.lineWidth = 3;
+      ctx.lineCap = "round";
+      if (!useSpeed) {
+        ctx.strokeStyle = "#22c55e";
+        ctx.beginPath();
+        activeTrail.forEach((pt, i) => {
+          const [sx, sy] = w2s(pt[0], pt[1]);
+          if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+        });
+        ctx.stroke();
+      } else {
+        for (let i = 1; i < activeTrail.length; i++) {
+          const [x0, y0] = w2s(activeTrail[i - 1][0], activeTrail[i - 1][1]);
+          const [x1, y1] = w2s(activeTrail[i][0], activeTrail[i][1]);
+          ctx.strokeStyle = speedColor(activeTrail[i][2] || 0);
+          ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+        }
+      }
+    }
+
+    // Event markers on trail
+    if ($("tgEvents").checked) {
+      for (const ev of events) {
+        if (ev.kind === "clear") continue;
+        const [sx, sy] = w2s(ev.x, ev.y);
+        ctx.fillStyle = ev.kind === "critical" ? "#ef4444" : ev.kind === "emergency" ? "#f59e0b" : "#38bdf8";
+        ctx.beginPath(); ctx.arc(sx, sy, 4, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+
+    // Robot pose
+    if (pose) drawRobot(pose);
+    renderSpark();
+  }
+
+  function renderSpark() {
+    const r = spark.getBoundingClientRect();
+    const w = r.width, h = r.height;
+    sctx.clearRect(0, 0, w, h);
+    if (speedHistory.length < 2) return;
+    const maxV = 1.1;
+
+    // 0.6 / 0.8 / 1.0 reference lines
+    sctx.font = "9px ui-monospace, monospace";
+    for (const ref of [0.5, 0.8, 1.0]) {
+      const y = h - 4 - (ref / maxV) * (h - 10);
+      sctx.strokeStyle = "rgba(148,163,184,0.16)";
+      sctx.beginPath(); sctx.moveTo(0, y); sctx.lineTo(w, y); sctx.stroke();
+      sctx.fillStyle = "rgba(148,163,184,0.5)";
+      sctx.fillText(ref.toFixed(1), 2, y - 1);
+    }
+
+    const drawSeries = (idx, color) => {
+      sctx.strokeStyle = color;
+      sctx.lineWidth = 1.6;
+      sctx.beginPath();
+      speedHistory.forEach((p, i) => {
+        const x = (i / (speedHistory.length - 1)) * (w - 4) + 2;
+        const y = h - 4 - (Math.min(maxV, Math.max(0, p[idx] || 0)) / maxV) * (h - 10);
+        if (i === 0) sctx.moveTo(x, y); else sctx.lineTo(x, y);
+      });
+      sctx.stroke();
+    };
+    drawSeries(2, "rgba(245,158,11,0.75)");
+    drawSeries(1, "#38bdf8");
+  }
+
+  function updateUI(d) {
+    $("hudDist").textContent = (d.trail_distance ?? 0).toFixed(2);
+    $("hudPts").textContent = trail.length;
+    $("hudCones").textContent = coneMap.length;
+    $("hudTime").textContent = (d.t ?? 0).toFixed(1);
+
+    $("kVx").textContent = (d.vx ?? 0).toFixed(2);
+    $("kCmdV").textContent = (d.cmd_v ?? 0).toFixed(2);
+    $("kXY").textContent = `${pose.x.toFixed(2)}, ${pose.y.toFixed(2)}`;
+    $("kYaw").textContent = `${(pose.yaw_deg ?? 0).toFixed(1)}°`;
+    $("kSteer").textContent = `/ ${(d.steer_deg ?? 0).toFixed(1)}°`;
+
+    const mb = $("modeBadge");
+    if (replayMode) {
+      mb.textContent = "回放中"; mb.className = "badge warn";
+    } else if (d.mode === "demo") {
+      mb.textContent = "DEMO 模拟"; mb.className = "badge demo";
+    } else {
+      mb.textContent = "LIVE 实时"; mb.className = "badge ok";
+    }
+
+    const ab = $("avoidBadge");
+    if (d.avoid_active) {
+      ab.textContent = `避障: ${d.avoid_mode}`;
+      ab.className = d.avoid_mode === "critical" ? "badge danger" : "badge warn";
+    } else {
+      ab.textContent = "避障: 待机";
+      ab.className = "badge";
+    }
+
+    const hb = $("healthBadges");
+    hb.innerHTML = [
+      ["ODOM", d.odom_ok],
+      ["CONE", d.cone_scan_ok],
+      ["BOARD", d.board_scan_ok],
+    ].map(([n, ok]) => `<span class="badge ${ok ? "ok" : ""}" style="font-size:10px;padding:1px 5px">${n}</span>`).join("");
+
+    const fc = d.filter_counts || {};
+    $("fCones").textContent = fc.cones ?? "-";
+    $("fBoards").textContent = fc.soft_boundaries ?? "-";
+    $("fLin").textContent = fc.linearity_reclassified ?? 0;
+
+    const ai = d.avoid_info || {};
+    const chips = [];
+    if (ai.active) {
+      if (ai.side) chips.push(`<span class="badge warn">绕行 ${ai.side}</span>`);
+      if (ai.offset != null) chips.push(`<span class="badge warn">偏移 ${ai.offset >= 0 ? "+" : ""}${Number(ai.offset).toFixed(2)}m</span>`);
+      if (ai.first) chips.push(`<span class="badge">首障 ${ai.first}</span>`);
+      if (ai.vmax != null) chips.push(`<span class="badge">限速 ${Number(ai.vmax).toFixed(2)}</span>`);
+      if (ai.reason) chips.push(`<span class="badge">${ai.reason}</span>`);
+    } else if (ai.tracks != null) {
+      chips.push(`<span class="badge">tracks=${ai.tracks}</span>`);
+      chips.push(`<span class="badge ok">confirmed=${ai.confirmed ?? 0}</span>`);
+    }
+    $("avoidChips").innerHTML = chips.join("");
+    $("avoidText").textContent = d.avoidance_status || "等待 /inertial_rpp_mppi/avoidance_status ...";
+
+    const evEl = $("eventList");
+    if (!events.length) {
+      evEl.innerHTML = '<div style="color:#64748b;padding:4px">暂无避障事件</div>';
+    } else {
+      evEl.innerHTML = events.slice().reverse().slice(0, 30).map(e =>
+        `<div class="ev ${e.kind}"><span>${e.text} (${e.x.toFixed(2)}, ${e.y.toFixed(2)})</span><span class="t">${e.t.toFixed(1)}s</span></div>`
+      ).join("");
+    }
+  }
+
+  function applySnapshot(d) {
+    if (paused || replayMode) return;
+    lastData = d;
+    if (d.reset_ver !== lastResetVer) {
+      trail = d.trail ? d.trail.slice() : [];
+      lastResetVer = d.reset_ver;
+    } else if (d.trail) {
+      trail = d.trail;
+    } else if (d.trail_tail && d.trail_tail.length) {
+      const lastT = trail.length ? trail[trail.length - 1][3] : -1;
+      for (const pt of d.trail_tail) {
+        if (pt[3] > lastT || (pt[3] === lastT && trail.length === 0)) trail.push(pt);
+      }
+      if (trail.length > 4000) trail = trail.slice(-4000);
+    }
+
+    if (d.cone_map) coneMap = d.cone_map;
+    if (d.boundary_map) boundaryMap = d.boundary_map;
+    liveCones = d.live_cones || [];
+    liveBoundaries = d.live_boundaries || [];
+    events = d.events || [];
+    speedHistory = d.speed_history || [];
+    pose = d.pose || pose;
+    curTime = d.t ?? curTime;
+
+    if ($("tgFollow").checked) {
+      view.cx = pose.x;
+      view.cy = pose.y;
+    }
+    updateUI(d);
+    render();
+  }
+
+  // Controls
+  $("btnPause").onclick = () => {
+    paused = !paused;
+    $("btnPause").textContent = paused ? "继续" : "暂停";
+  };
+  $("btnFit").onclick = fitView;
+  $("btnClear").onclick = () => fetch("/api/clear", { method: "POST" });
+  $("btnAlign").onclick = () => fetch("/api/align", { method: "POST" });
+  $("btnExport").onclick = () => { window.location.href = "/api/export"; };
+  document.querySelectorAll(".toggles input").forEach(el => el.addEventListener("change", render));
+  $("selConeWindow").addEventListener("change", render);
+
+  // Replay JSON support
+  $("fileImport").onchange = e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const data = JSON.parse(reader.result);
+        if (!Array.isArray(data.trail) || data.trail.length === 0) return alert("JSON 中没有有效轨迹 data.trail");
+        replayData = data;
+        replayMode = true;
+        replayPlaying = false;
+        trail = data.trail;
+        coneMap = data.cone_map || [];
+        boundaryMap = data.boundary_map || [];
+        liveCones = [];
+        liveBoundaries = [];
+        events = data.events || [];
+        if (data.routes) routes = data.routes;
+        replayIdx = trail.length - 1;
+        $("replaySlider").max = trail.length - 1;
+        $("replaySlider").value = replayIdx;
+        $("replayBar").classList.add("show");
+        syncReplayPose();
+      } catch (err) {
+        alert("解析 JSON 失败: " + err.message);
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = "";
+  };
+
+  function syncReplayPose() {
+    if (!replayData || !trail.length) return;
+    const pt = trail[replayIdx];
+    const prev = trail[Math.max(0, replayIdx - 1)];
+    const yaw = replayIdx > 0 ? Math.atan2(pt[1] - prev[1], pt[0] - prev[0]) : 0;
+    pose = { x: pt[0], y: pt[1], yaw, yaw_deg: yaw * 180 / Math.PI };
+    curTime = pt[3] || 0;
+    $("replayLabel").textContent = `${replayIdx + 1}/${trail.length} (${(pt[3] || 0).toFixed(1)}s)`;
+    updateUI({
+      mode: "replay", t: pt[3] || 0, trail_distance: replayData.trail_distance_m || 0,
+      vx: pt[2] || 0, cmd_v: pt[2] || 0, steer_deg: 0, avoid_active: false, avoid_mode: "idle",
+      odom_ok: true, cone_scan_ok: true, board_scan_ok: true, filter_counts: {}, avoidance_status: "回放模式",
+    });
+    render();
+  }
+
+  $("replaySlider").oninput = e => {
+    replayIdx = Number(e.target.value);
+    syncReplayPose();
+  };
+  $("btnReplayToggle").onclick = () => {
+    replayPlaying = !replayPlaying;
+    $("btnReplayToggle").textContent = replayPlaying ? "暂停" : "播放";
+    if (replayPlaying) {
+      if (replayIdx >= trail.length - 1) replayIdx = 0;
+      replayTimer = setInterval(() => {
+        if (!replayPlaying || !replayMode) { clearInterval(replayTimer); return; }
+        replayIdx = Math.min(trail.length - 1, replayIdx + 1);
+        $("replaySlider").value = replayIdx;
+        syncReplayPose();
+        if (replayIdx >= trail.length - 1) {
+          replayPlaying = false;
+          $("btnReplayToggle").textContent = "播放";
+          clearInterval(replayTimer);
+        }
+      }, 45);
+    } else {
+      clearInterval(replayTimer);
+    }
+  };
+  $("btnExitReplay").onclick = () => {
+    replayMode = false;
+    replayPlaying = false;
+    clearInterval(replayTimer);
+    $("replayBar").classList.remove("show");
+    if (lastData) applySnapshot(lastData);
+  };
+
+  // Initial load + SSE connection
+  fetch("/api/routes").then(r => r.json()).then(r => { routes = r; fitView(); }).catch(() => fitView());
+
+  function connectSSE() {
+    const dot = $("connDot");
+    const es = new EventSource("/api/stream");
+    es.onopen = () => { dot.className = "dot live"; };
+    es.onmessage = e => {
+      try {
+        const d = JSON.parse(e.data);
+        dot.className = d.mode === "demo" ? "dot demo" : "dot live";
+        applySnapshot(d);
+      } catch (_) {}
+    };
+    es.onerror = () => {
+      dot.className = "dot err";
+      $("modeBadge").textContent = "重连中...";
+      $("modeBadge").className = "badge danger";
+    };
+  }
+  resize();
+  connectSSE();
+})();
+</script>
+</body>
+</html>
