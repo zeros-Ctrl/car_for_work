@@ -46,7 +46,7 @@ controller_server:
       wz_std: 0.85
 
       # Start at 1.0 m/s until path tracking is stable; raise later for lap-time tuning.
-      vx_max: 0.60
+      vx_max: 1.00
       vx_min: 0.00
       vy_max: 0.0
       wz_max: 5.00
@@ -221,7 +221,7 @@ velocity_smoother:
     feedback: OPEN_LOOP
 
     # Must not clip the larger Ackermann yaw-rate commands allowed by MPPI.
-    max_velocity: [0.60, 0.0, 5.00]
+    max_velocity: [1.00, 0.0, 5.00]
     min_velocity: [0.00, 0.0, -5.00]
 
     # V13 race response: accelerate and steer faster than V12 while keeping the
