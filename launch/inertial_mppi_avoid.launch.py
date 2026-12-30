@@ -146,6 +146,12 @@ def generate_launch_description():
                 "-p", "cone_max_span_m:=0.38",
                 "-p", "board_min_span_m:=0.40",
                 "-p", "cone_split_gap_m:=0.075",
+                # Linearity filter: reclassify short straight board fragments as soft boundary.
+                "-p", "linearity_filter_enabled:=true",
+                "-p", "linearity_min_points:=10",
+                "-p", "linearity_min_span_m:=0.20",
+                "-p", "linearity_max_rms_m:=0.015",
+                "-p", "linearity_max_ratio:=0.10",
             ],
             cwd=project_root,
             output="screen",
