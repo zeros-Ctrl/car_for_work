@@ -18,8 +18,8 @@ if [ -f "${STACK_DIR}/install/setup.bash" ]; then
 fi
 set -u
 
+find "${STACK_DIR}/src" -name '*.py' -exec python3 -m py_compile {} +
 python3 -m py_compile \
-  "${STACK_DIR}"/src/*.py \
   "${STACK_DIR}/scripts/qr_wechat_once.py" \
   "${STACK_DIR}/launch/inertial_mppi_avoid.launch.py" \
   "${STACK_DIR}/launch/qr_bringup.launch.py" \

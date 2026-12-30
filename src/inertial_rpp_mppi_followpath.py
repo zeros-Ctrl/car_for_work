@@ -34,10 +34,15 @@ from sensor_msgs.msg import LaserScan
 from std_msgs.msg import String
 from tf2_ros import Buffer, TransformListener
 
-from avoidance_integration import AvoidanceIntegrationMixin
-from followpath_bridge import FollowPathBridgeMixin
-from local_avoidance import AvoidanceConfig, LocalAvoidancePlanner
-from mission_common import (
+_SRC_DIR = os.path.dirname(os.path.realpath(__file__))
+if _SRC_DIR not in sys.path:
+    sys.path.insert(0, _SRC_DIR)
+
+from avoidance.boundary.soft_boundary import SoftBoundaryConfig, SoftBoundaryPathShaper
+from avoidance.integration.avoidance_integration import AvoidanceIntegrationMixin
+from avoidance.local.local_avoidance import AvoidanceConfig, LocalAvoidancePlanner
+from cruise.bridge.followpath_bridge import FollowPathBridgeMixin
+from cruise.common.mission_common import (
     CLOCKWISE_TAIL,
     COUNTERCLOCKWISE_TAIL,
     VLM_TRIGGER_WP_INDEX,
@@ -60,11 +65,10 @@ from mission_common import (
     stamp_to_sec,
     yaw_from_odom,
 )
-from mission_route import MissionRouteMixin
-from race_recovery import RaceRecoveryMixin
-from side_task_manager import SideTaskManagerMixin
-from soft_boundary import SoftBoundaryConfig, SoftBoundaryPathShaper
-from waypoint_stage_logic import WaypointStageMixin
+from cruise.planning.mission_route import MissionRouteMixin
+from cruise.recovery.race_recovery import RaceRecoveryMixin
+from cruise.tasks.side_task_manager import SideTaskManagerMixin
+from cruise.tasks.waypoint_stage_logic import WaypointStageMixin
 
 
 class DenseRppCruise(

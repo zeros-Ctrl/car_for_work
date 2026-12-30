@@ -6,7 +6,7 @@ from __future__ import annotations
 import math
 from typing import List, Optional, Sequence, Tuple
 
-from avoidance_models import Point3, TrackedCone, clamp, normalize_angle
+from avoidance.local.avoidance_models import Point3, TrackedCone, clamp, normalize_angle
 
 
 class ConeTrackerMixin:

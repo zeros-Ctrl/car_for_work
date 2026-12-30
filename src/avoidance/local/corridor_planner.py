@@ -6,7 +6,7 @@ from __future__ import annotations
 import math
 from typing import Callable, List, Optional, Sequence, Tuple
 
-from avoidance_models import Point3, RouteProjection, TrackedCone, clamp, normalize_angle, smoothstep01
+from avoidance.local.avoidance_models import Point3, RouteProjection, TrackedCone, clamp, normalize_angle, smoothstep01
 
 
 class CorridorPlannerMixin:

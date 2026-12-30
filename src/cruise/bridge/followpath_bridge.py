@@ -10,7 +10,7 @@ from nav2_msgs.action import FollowPath
 from nav2_msgs.msg import SpeedLimit
 from nav_msgs.msg import Path
 
-from mission_common import (
+from cruise.common.mission_common import (
     CLOCKWISE_TAIL,
     COUNTERCLOCKWISE_TAIL,
     VLM_TRIGGER_WP_INDEX,

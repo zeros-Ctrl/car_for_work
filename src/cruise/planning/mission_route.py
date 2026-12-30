@@ -4,7 +4,7 @@
 import math
 from typing import List, Optional, Tuple
 
-from mission_common import (
+from cruise.common.mission_common import (
     CLOCKWISE_TAIL,
     COUNTERCLOCKWISE_TAIL,
     VLM_TRIGGER_WP_INDEX,

@@ -7,7 +7,7 @@ from nav_msgs.msg import Path
 from sensor_msgs.msg import LaserScan
 from std_msgs.msg import String
 
-from mission_common import (
+from cruise.common.mission_common import (
     CLOCKWISE_TAIL,
     COUNTERCLOCKWISE_TAIL,
     VLM_TRIGGER_WP_INDEX,

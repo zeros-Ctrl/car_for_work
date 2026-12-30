@@ -12,7 +12,7 @@ from __future__ import annotations
 import math
 from typing import Callable, List, Optional, Sequence, Tuple
 
-from avoidance_models import (
+from avoidance.local.avoidance_models import (
     AvoidanceConfig,
     Point3,
     RouteProjection,
@@ -21,8 +21,8 @@ from avoidance_models import (
     normalize_angle,
     smoothstep01,
 )
-from cone_tracker import ConeTrackerMixin
-from corridor_planner import CorridorPlannerMixin
+from avoidance.local.cone_tracker import ConeTrackerMixin
+from avoidance.local.corridor_planner import CorridorPlannerMixin
 
 
 class LocalAvoidancePlanner(ConeTrackerMixin, CorridorPlannerMixin):

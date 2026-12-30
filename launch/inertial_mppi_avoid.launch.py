@@ -133,7 +133,7 @@ def generate_launch_description():
         ExecuteProcess(
             cmd=[
                 "python3",
-                os.path.join(src_dir, "cone_board_scan_filter.py"),
+                os.path.join(src_dir, "avoidance", "scan_filter", "cone_board_scan_filter.py"),
                 "--ros-args",
                 "-p", "input_topic:=/scan",
                 "-p", "cone_scan_topic:=/scan_cones_costmap",
@@ -180,7 +180,7 @@ def generate_launch_description():
             condition=IfCondition(hardware),
             cmd=[
                 "python3",
-                os.path.join(src_dir, "ackermann_converter.py"),
+                os.path.join(src_dir, "control", "ackermann_converter.py"),
                 "--ros-args",
                 "-p", "min_turning_radius:=0.25",
                 "-p", "max_forward_speed:=0.60",
