@@ -13,10 +13,20 @@ setup(
     package_dir={"": "src"},
     py_modules=[
         "ackermann_converter",
+        "avoidance_integration",
+        "avoidance_models",
         "cone_board_scan_filter",
+        "cone_tracker",
+        "corridor_planner",
+        "followpath_bridge",
         "inertial_rpp_mppi_followpath",
         "local_avoidance",
+        "mission_common",
+        "mission_route",
+        "race_recovery",
+        "side_task_manager",
         "soft_boundary",
+        "waypoint_stage_logic",
     ],
     data_files=[
         (

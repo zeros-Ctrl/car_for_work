@@ -19,11 +19,7 @@ fi
 set -u
 
 python3 -m py_compile \
-  "${STACK_DIR}/src/ackermann_converter.py" \
-  "${STACK_DIR}/src/cone_board_scan_filter.py" \
-  "${STACK_DIR}/src/local_avoidance.py" \
-  "${STACK_DIR}/src/soft_boundary.py" \
-  "${STACK_DIR}/src/inertial_rpp_mppi_followpath.py" \
+  "${STACK_DIR}"/src/*.py \
   "${STACK_DIR}/scripts/qr_wechat_once.py" \
   "${STACK_DIR}/launch/inertial_mppi_avoid.launch.py" \
   "${STACK_DIR}/launch/qr_bringup.launch.py" \
