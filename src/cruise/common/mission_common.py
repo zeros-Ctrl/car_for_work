@@ -94,7 +94,7 @@ WP1 = Anchor("wp1", 4.50, 1.30)
 # competition finish updated to WP14=(0.30, 0.20).
 COUNTERCLOCKWISE_TAIL: List[Anchor] = [
     Anchor("wp2", 2.60, 1.70),
-    Anchor("wp3", 2.50, 2.10),
+    Anchor("wp3", 2.30, 2.10),
     Anchor("wp4", 2.70, 3.00),
     Anchor("wp5", 3.20, 3.20),
     Anchor("wp6", 4.30, 3.50, arrive_radius=0.22),
@@ -105,7 +105,7 @@ COUNTERCLOCKWISE_TAIL: List[Anchor] = [
     Anchor("wp11", 2.30, 2.80),
     Anchor("wp12", 2.50, 2.00),
     Anchor("wp13", 1.00, 1.00),
-    Anchor("finish", 0.30, 0.20, arrive_radius=0.20),
+    Anchor("finish", 0.50, 0.20, arrive_radius=0.20),
 ]
 
 # Odd QR value -> clockwise.  WP2..WP14 are exactly the competition points
