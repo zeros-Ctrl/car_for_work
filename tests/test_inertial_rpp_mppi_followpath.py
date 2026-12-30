@@ -2,6 +2,7 @@
 
 import importlib.util
 import math
+import sys
 import types
 import unittest
 from pathlib import Path
@@ -10,8 +11,12 @@ import yaml
 from builtin_interfaces.msg import Time
 
 
-MODULE_PATH = Path(__file__).resolve().parents[1] / "inertial_rpp_mppi_followpath.py"
-PARAMS_PATH = Path(__file__).resolve().parents[1] / "nav2_params.yaml"
+ROOT_DIR = Path(__file__).resolve().parents[1]
+SRC_DIR = ROOT_DIR / "src"
+if str(SRC_DIR) not in sys.path:
+    sys.path.insert(0, str(SRC_DIR))
+MODULE_PATH = SRC_DIR / "inertial_rpp_mppi_followpath.py"
+PARAMS_PATH = ROOT_DIR / "config" / "nav2_params.yaml"
 SPEC = importlib.util.spec_from_file_location("inertial_followpath", MODULE_PATH)
 MODULE = importlib.util.module_from_spec(SPEC)
 assert SPEC.loader is not None

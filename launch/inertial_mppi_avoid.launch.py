@@ -14,11 +14,13 @@ from launch_ros.actions import Node
 
 
 def generate_launch_description():
-    directory = os.path.dirname(os.path.realpath(__file__))
-    nav2_params = os.path.join(directory, "nav2_params.yaml")
-    collision_params = os.path.join(directory, "collision_monitor.yaml")
-    lidar_params = os.path.join(directory, "lslidar_n10_uart.yaml")
-    avoidance_share = get_package_share_directory("nav2_inertial_mppi_avoid_avoidance")
+    launch_dir = os.path.dirname(os.path.realpath(__file__))
+    project_root = os.path.dirname(launch_dir)
+    config_dir = os.path.join(project_root, "config")
+    src_dir = os.path.join(project_root, "src")
+    nav2_params = os.path.join(config_dir, "nav2_params.yaml")
+    collision_params = os.path.join(config_dir, "collision_monitor.yaml")
+    lidar_params = os.path.join(config_dir, "lslidar_n10_uart.yaml")
     origincar_share = get_package_share_directory("origincar_base")
     origincar_launch_dir = os.path.join(origincar_share, "launch")
     ekf_config = Path(origincar_share, "config", "ekf.yaml")
@@ -131,7 +133,7 @@ def generate_launch_description():
         ExecuteProcess(
             cmd=[
                 "python3",
-                os.path.join(avoidance_share, "cone_board_scan_filter.py"),
+                os.path.join(src_dir, "cone_board_scan_filter.py"),
                 "--ros-args",
                 "-p", "input_topic:=/scan",
                 "-p", "cone_scan_topic:=/scan_cones_costmap",
@@ -145,7 +147,7 @@ def generate_launch_description():
                 "-p", "board_min_span_m:=0.40",
                 "-p", "cone_split_gap_m:=0.075",
             ],
-            cwd=directory,
+            cwd=project_root,
             output="screen",
         ),
         Node(
@@ -178,14 +180,14 @@ def generate_launch_description():
             condition=IfCondition(hardware),
             cmd=[
                 "python3",
-                os.path.join(directory, "ackermann_converter.py"),
+                os.path.join(src_dir, "ackermann_converter.py"),
                 "--ros-args",
                 "-p", "min_turning_radius:=0.25",
                 "-p", "max_forward_speed:=0.60",
                 "-p", "max_reverse_speed:=0.25",
                 "-p", "command_timeout:=0.25",
             ],
-            cwd=directory,
+            cwd=project_root,
             output="screen",
         ),
         Node(
@@ -207,7 +209,7 @@ def generate_launch_description():
             condition=IfCondition(mission),
             cmd=[
                 "python3",
-                os.path.join(directory, "inertial_rpp_mppi_followpath.py"),
+                os.path.join(src_dir, "inertial_rpp_mppi_followpath.py"),
                 "--odom-topic", "/odom_combined",
                 "--cmd-topic", "/cmd_vel_nav",
                 "--frame-id", "odom_combined",
@@ -218,10 +220,10 @@ def generate_launch_description():
                 "--path-frame-adapter-log-period", "1.0",
                 "--qr-enabled", qr_enabled,
                 "--qr-test-route", qr_test_route,
-                "--qr-launch-file", os.path.join(directory, "qr_bringup.launch.py"),
+                "--qr-launch-file", os.path.join(launch_dir, "qr_bringup.launch.py"),
                 "--qr-retry-delay", "0.75",
                 "--qr-result-topic", "/qr_result",
-                "--vlm-launch-file", os.path.join(directory, "vlm_bringup.launch.py"),
+                "--vlm-launch-file", os.path.join(launch_dir, "vlm_bringup.launch.py"),
                 "--vlm-trigger-topic", "/vlm_capture_trigger",
                 # V24.3 curvature-limited FollowPath corridor avoidance. Cruise behavior remains unchanged.
                 "--avoidance-enabled",
@@ -344,7 +346,7 @@ def generate_launch_description():
                 "--finish-timeout", "0.0",
                 "--enable-wp1-backup",
             ],
-            cwd=directory,
+            cwd=project_root,
             output="screen",
         ),
     ])

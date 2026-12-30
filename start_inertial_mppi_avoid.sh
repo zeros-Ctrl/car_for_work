@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -eo pipefail
 
-STACK_DIR=/root/competition/nav2_inertial_mppi_avoid
+STACK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # V24.4 QR A/B test defaults. Override per run with environment variables if needed.
 QR_ENABLED="${QR_ENABLED:-true}"
@@ -13,26 +13,21 @@ if [ -f /opt/tros/humble/setup.bash ]; then
 fi
 source /userdata/dev_ws/install/setup.bash
 source /root/lslidar_ros2/install/setup.bash
-for ws in avoidance stage1 stage2 stage3; do
-  if [ -f "${STACK_DIR}/${ws}/install/setup.bash" ]; then
-    source "${STACK_DIR}/${ws}/install/setup.bash"
-  fi
-done
 if [ -f "${STACK_DIR}/install/setup.bash" ]; then
   source "${STACK_DIR}/install/setup.bash"
 fi
 set -u
 
 python3 -m py_compile \
-  "${STACK_DIR}/ackermann_converter.py" \
-  "${STACK_DIR}/avoidance/src/nav2_inertial_mppi_avoid_avoidance/cone_board_scan_filter.py" \
-  "${STACK_DIR}/avoidance/src/nav2_inertial_mppi_avoid_avoidance/local_avoidance.py" \
-  "${STACK_DIR}/avoidance/src/nav2_inertial_mppi_avoid_avoidance/soft_boundary.py" \
-  "${STACK_DIR}/stage1/src/stage1_state_machine/stage1_state_machine.py" \
-  "${STACK_DIR}/stage2/src/stage2_state_machine/stage2_state_machine.py" \
-  "${STACK_DIR}/stage3/src/stage3_state_machine/stage3_state_machine.py" \
-  "${STACK_DIR}/inertial_rpp_mppi_followpath.py" \
-  "${STACK_DIR}/inertial_mppi_avoid.launch.py"
+  "${STACK_DIR}/src/ackermann_converter.py" \
+  "${STACK_DIR}/src/cone_board_scan_filter.py" \
+  "${STACK_DIR}/src/local_avoidance.py" \
+  "${STACK_DIR}/src/soft_boundary.py" \
+  "${STACK_DIR}/src/inertial_rpp_mppi_followpath.py" \
+  "${STACK_DIR}/scripts/qr_wechat_once.py" \
+  "${STACK_DIR}/launch/inertial_mppi_avoid.launch.py" \
+  "${STACK_DIR}/launch/qr_bringup.launch.py" \
+  "${STACK_DIR}/launch/vlm_bringup.launch.py"
 
 ros2 pkg prefix origincar_base >/dev/null
 ros2 pkg prefix nav2_controller >/dev/null
@@ -41,7 +36,7 @@ ros2 pkg prefix nav2_collision_monitor >/dev/null
 ros2 pkg prefix nav2_velocity_smoother >/dev/null
 
 if [ "${CHECK_ONLY:-false}" = "true" ]; then
-  timeout 6 ros2 launch "${STACK_DIR}/inertial_mppi_avoid.launch.py" --show-args >/dev/null
+  timeout 6 ros2 launch "${STACK_DIR}/launch/inertial_mppi_avoid.launch.py" --show-args >/dev/null
   echo "[OK] inertial MPPI cone-avoid stack files and launch arguments are valid."
   exit 0
 fi
@@ -78,6 +73,6 @@ echo "[FRAME] Mission x/y stay vx-integrated; outgoing Path is re-anchored to od
 echo "[QR]   qr_enabled=${QR_ENABLED}, qr_test_route=${QR_TEST_ROUTE}"
 echo "[RECOVERY] Behind target/stall -> forward-only Bezier rejoin or cone-safe Ackermann escape; Collision Monitor still owns emergency stop."
 echo "[STOP] Ctrl-C or kill launch; collision monitor uses cone-only emergency stop."
-exec ros2 launch "${STACK_DIR}/inertial_mppi_avoid.launch.py" \
+exec ros2 launch "${STACK_DIR}/launch/inertial_mppi_avoid.launch.py" \
   qr_enabled:="${QR_ENABLED}" \
   qr_test_route:="${QR_TEST_ROUTE}"

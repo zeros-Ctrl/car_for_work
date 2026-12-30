@@ -19,6 +19,8 @@ from launch.events import Shutdown
 
 
 def generate_launch_description():
+    launch_dir = os.path.dirname(os.path.realpath(__file__))
+    project_root = os.path.dirname(launch_dir)
     camera = ExecuteProcess(
         cmd=["ros2", "launch", "deptrum-ros-driver-aurora930",
              "aurora930_launch.py"],
@@ -26,7 +28,7 @@ def generate_launch_description():
         name="aurora930_camera",
     )
 
-    qr_script = os.path.expanduser("~/qr_wechat_once.py")
+    qr_script = os.path.join(project_root, "scripts", "qr_wechat_once.py")
     qr_node = ExecuteProcess(
         cmd=["python3", qr_script],
         output="screen",
